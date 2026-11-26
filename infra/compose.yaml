@@ -1,0 +1,36 @@
+name: syspulse-lab
+
+services:
+  nexus:
+    image: sonatype/nexus3:3.98.3
+    container_name: syspulse-nexus
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:18181:8081'
+    volumes:
+      - nexus-data:/nexus-data
+    environment:
+      INSTALL4J_ADD_VM_PARAMS: '-Xms512m -Xmx1536m -XX:MaxDirectMemorySize=1g -Djava.util.prefs.userRoot=/nexus-data/javaprefs'
+
+  runner:
+    build:
+      context: .
+      dockerfile: runner.Dockerfile
+    image: syspulse-lab-runner:1
+    container_name: syspulse-runner
+    restart: unless-stopped
+    environment:
+      RUNNER_ALLOW_RUNASROOT: '1'
+    volumes:
+      - runner-data:/runner
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - nexus
+
+volumes:
+  nexus-data:
+  runner-data:
+
+networks:
+  default:
+    name: syspulse-lab

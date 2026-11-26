@@ -1,0 +1,66 @@
+name: Build, publish and verify syspulse
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: syspulse-release
+  cancel-in-progress: false
+
+jobs:
+  build-publish-verify:
+    runs-on: [self-hosted, Linux, X64, syspulse-lab]
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.0'
+          cache: false
+
+      - name: Build static Linux binary
+        run: bash scripts/build.sh
+
+      - name: Package as .deb
+        id: pack
+        run: bash scripts/package.sh
+
+      - name: Publish to Nexus APT
+        env:
+          NEXUS_HOST: ${{ secrets.NEXUS_HOST }}
+          NEXUS_USER: ${{ secrets.NEXUS_USER }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
+          DEB_PATH: ${{ steps.pack.outputs.deb_path }}
+        run: bash scripts/publish.sh "$DEB_PATH"
+
+      - name: Verify signed APT installation in clean Ubuntu
+        env:
+          NEXUS_HOST: ${{ secrets.NEXUS_HOST }}
+          NEXUS_USER: ${{ secrets.NEXUS_USER }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
+          VERIFY_DOCKER_NETWORK: ${{ vars.VERIFY_DOCKER_NETWORK }}
+          EXPECTED_VERSION: ${{ steps.pack.outputs.pkg_ver }}
+        run: bash scripts/verify.sh "$EXPECTED_VERSION" | tee dist/verification.log
+
+      - name: Save package and verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: syspulse-deb-${{ steps.pack.outputs.pkg_ver }}
+          path: |
+            dist/*.deb
+            dist/package-info.txt
+            dist/verification.log
+          if-no-files-found: warn
+          retention-days: 7
