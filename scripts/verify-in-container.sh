@@ -19,7 +19,11 @@ printf '%s\n' "$NEXUS_APT_PUBLIC_KEY" > /usr/share/keyrings/syspulse.asc
 chmod 0644 /usr/share/keyrings/syspulse.asc
 printf 'deb [arch=amd64 signed-by=/usr/share/keyrings/syspulse.asc] http://%s:8081/repository/syspulse/ stable main\n' \
   "$NEXUS_HOST" > /etc/apt/sources.list.d/syspulse.list
-apt-get update -o APT::Update::Error-Mode=any
+apt-get update \
+  -o Dir::Etc::sourcelist=sources.list.d/syspulse.list \
+  -o Dir::Etc::sourceparts=- \
+  -o APT::Get::List-Cleanup=0 \
+  -o APT::Update::Error-Mode=any
 apt-cache policy syspulse
 apt-get install -y --no-install-recommends "syspulse=${EXPECTED_VERSION}"
 dpkg-query -W -f='Package: ${Package}\nVersion: ${Version}\nArchitecture: ${Architecture}\n' syspulse
