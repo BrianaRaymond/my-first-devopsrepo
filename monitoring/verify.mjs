@@ -50,6 +50,9 @@ async function verify() {
   for (const uid of ['rYdddlPWk', 'pMEd7m0Mz', 'practice6-postgresql']) {
     check(uids.has(uid), `Expected dashboard ${uid}`);
   }
+  const provisioned = await Promise.all(['rYdddlPWk', 'pMEd7m0Mz', 'practice6-postgresql']
+    .map(uid => request(grafana, `/api/dashboards/uid/${uid}`, true)));
+  check(provisioned.every(item => item.meta.provisioned === true), 'Expected three dashboards provisioned from JSON');
   const rules = ruleState.data.groups.flatMap(group => group.rules);
   for (const name of ['PostgresDown', 'MonitoringTargetDown']) {
     const rule = rules.find(item => item.name === name);
@@ -59,7 +62,7 @@ async function verify() {
     targets: targets.data.activeTargets.map(target => ({ job: target.labels.job, health: target.health })),
     grafana: health.database, pg_up: 1, dashboards: dashboards.map(item => item.title),
     rules: rules.map(rule => ({ name: rule.name, health: rule.health, state: rule.state })),
-    application_containers_visible: true, linux_disk_metrics: true,
+    application_containers_visible: true, linux_disk_metrics: true, dashboards_file_provisioned: true,
   };
 }
 
@@ -87,7 +90,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   const lines = ['## Monitoring verification', '', '| Target | State |', '|---|---|',
     ...result.targets.map(target => `| ${target.job} | ${target.health.toUpperCase()} |`), '',
     `Grafana: healthy. PostgreSQL pg_up: 1. Dashboards: ${result.dashboards.length}.`, '',
-    ...result.dashboards.map(title => `- ${title}`), '', 'Both Grafana alert rules: Normal.',
+    ...result.dashboards.map(title => `- ${title}`), '', 'Both Grafana alert rules: Normal. All three dashboards are provisioned from JSON.',
     'Configuration and six Prometheus rules were validated before deployment.', ''];
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n'));
 }

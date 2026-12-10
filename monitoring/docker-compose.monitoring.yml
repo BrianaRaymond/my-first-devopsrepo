@@ -23,6 +23,8 @@ services:
   grafana:
     image: grafana/grafana-oss:11.1.0
     container_name: practice6-grafana
+    labels:
+      practice6.provisioning-revision: ${GRAFANA_PROVISIONING_REVISION:-manual}
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Run monitoring/prepare.ps1 first}
