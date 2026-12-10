@@ -1,0 +1,139 @@
+name: practice6-monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: practice6-prometheus
+    command:
+      - --config.file=/etc/monitoring/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    ports:
+      - '127.0.0.1:9090:9090'
+    volumes:
+      - monitoring_config:/etc/monitoring:ro
+      - prometheus_data:/prometheus
+    networks:
+      - monitoring_net
+      - app_net
+      - mattermost_network
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana-oss:11.1.0
+    container_name: practice6-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Run monitoring/prepare.ps1 first}
+      GF_PATHS_PROVISIONING: /etc/monitoring/grafana/provisioning
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - monitoring_config:/etc/monitoring:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - monitoring_net
+      - mattermost_network
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: practice6-node-exporter
+    pid: host
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/containerd/.+)($|/)
+    volumes:
+      - type: bind
+        source: /
+        target: /host
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /proc
+        target: /host/proc
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /sys
+        target: /host/sys
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - monitoring_net
+    restart: unless-stopped
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:0.55.1
+    container_name: practice6-cadvisor
+    privileged: true
+    command:
+      - --docker_only=true
+      - --store_container_labels=true
+      - --housekeeping_interval=15s
+    volumes:
+      - type: bind
+        source: /
+        target: /rootfs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /var/run
+        target: /var/run
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /sys
+        target: /sys
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /var/lib/docker
+        target: /var/lib/docker
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - monitoring_net
+    restart: unless-stopped
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.16.0
+    container_name: practice6-postgres-exporter
+    environment:
+      DATA_SOURCE_URI: ${APP_DB_HOST:-db}:5432/${APP_DB_NAME:?Run monitoring/prepare.ps1 first}?sslmode=disable
+      DATA_SOURCE_USER: exporter
+      DATA_SOURCE_PASS: ${PG_EXPORTER_PASSWORD:?Run monitoring/prepare.ps1 first}
+    networks:
+      - monitoring_net
+      - app_net
+    restart: unless-stopped
+
+networks:
+  monitoring_net:
+    name: practice6_monitoring_net
+  app_net:
+    external: true
+    name: dev_ops_project_app_net
+  mattermost_network:
+    external: true
+    name: mattermost_migration_network
+
+volumes:
+  monitoring_config:
+    name: practice6_monitoring_config
+    external: true
+  prometheus_data:
+  grafana_data:

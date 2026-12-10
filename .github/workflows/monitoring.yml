@@ -1,0 +1,49 @@
+name: Validate, deploy and verify monitoring
+
+on:
+  push:
+    branches: [monitoring]
+    paths:
+      - monitoring/**
+      - .github/workflows/monitoring.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: practice6-monitoring
+  cancel-in-progress: false
+
+jobs:
+  validate-deploy-verify:
+    runs-on: [self-hosted, Linux, X64, syspulse-lab]
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      MONITORING_ENV_FILE: /runner/.monitoring/monitoring.env
+      PROMETHEUS_URL: http://host.docker.internal:9090
+      GRAFANA_URL: http://host.docker.internal:3000
+    steps:
+      - name: Checkout monitoring branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare Docker Compose and runner tools
+        run: bash monitoring/bootstrap-runner.sh
+
+      - name: Validate Prometheus config, rules, dashboards and Compose
+        run: bash monitoring/validate.sh
+
+      - name: Publish validated config and deploy idempotently
+        run: bash monitoring/deploy.sh
+
+      - name: Verify targets, database, Grafana and three dashboards
+        run: /runner/externals/node24/bin/node monitoring/verify.mjs --reload-dashboards
+
+      - name: Remove candidate configuration volume
+        if: always()
+        run: bash monitoring/cleanup.sh

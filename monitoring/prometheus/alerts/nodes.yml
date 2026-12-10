@@ -1,0 +1,24 @@
+groups:
+  - name: node-alerts
+    rules:
+      - alert: HostDown
+        expr: up{job="node"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Linux host metrics are unavailable
+      - alert: HostHighCpu
+        expr: 100 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Host CPU usage has exceeded 90 percent for 5 minutes
+      - alert: HostDiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint=~"/|/var/lib",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint=~"/|/var/lib",fstype!~"tmpfs|overlay"} * 100 < 10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Less than 10 percent of the Linux host filesystem is available

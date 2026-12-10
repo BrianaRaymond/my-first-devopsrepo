@@ -2,4 +2,5 @@
 /build/
 /.local/
 /.env
+/monitoring/.env
 *.log
