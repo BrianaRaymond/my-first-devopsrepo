@@ -52,7 +52,15 @@ async function verify() {
   }
   const provisioned = await Promise.all(['rYdddlPWk', 'pMEd7m0Mz', 'practice6-postgresql']
     .map(uid => request(grafana, `/api/dashboards/uid/${uid}`, true)));
-  check(provisioned.every(item => item.meta.provisioned === true), 'Expected three dashboards provisioned from JSON');
+  // In Grafana 11, meta.provisioned is false when allowUiUpdates is true.
+  // The external ID still records the provisioning source in both modes.
+  const sourceFiles = new Map([
+    ['rYdddlPWk', 'node-exporter-full.json'],
+    ['pMEd7m0Mz', 'cadvisor-exporter.json'],
+    ['practice6-postgresql', 'postgresql-database.json'],
+  ]);
+  check(provisioned.every(item => item.meta.provisionedExternalId === sourceFiles.get(item.dashboard.uid)),
+    'Expected three dashboards provisioned from the source JSON files');
   const rules = ruleState.data.groups.flatMap(group => group.rules);
   for (const name of ['PostgresDown', 'MonitoringTargetDown']) {
     const rule = rules.find(item => item.name === name);
